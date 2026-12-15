@@ -1,78 +1,62 @@
 
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
-/* =====================================
-   AI VIDEO STUDIO — CHARACTER GENERATOR
-   VERSION 1.0
-===================================== */
+/* AI VIDEO STUDIO — CHARACTER GENERATOR V2 */
+
+const oldPanel = document.getElementById("characterStudio");
+if (oldPanel) oldPanel.remove();
 
 const style = document.createElement("style");
-
 style.textContent = `
 #characterStudio {
-  background: #101321;
-  color: white;
-  padding: 18px;
-  border-radius: 16px;
-  margin: 20px 0;
-  font-family: Arial, sans-serif;
+  background:#101321;color:white;padding:18px;
+  border-radius:16px;margin:20px 0;font-family:Arial,sans-serif;
 }
-#characterStudio h2 { margin-top: 0; }
+#characterStudio h2 {margin-top:0}
 #characterPrompt {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 13px;
-  border-radius: 9px;
-  border: 1px solid #444;
-  background: #20263a;
-  color: white;
-  font-size: 15px;
-  margin-bottom: 10px;
+  width:100%;box-sizing:border-box;padding:13px;
+  border-radius:9px;border:1px solid #444;
+  background:#20263a;color:white;font-size:15px;
+  margin-bottom:10px;
 }
 #characterStudio button {
-  padding: 11px 15px;
-  border: 0;
-  border-radius: 8px;
-  background: #7957ff;
-  color: white;
-  margin: 4px;
-  cursor: pointer;
+  padding:11px 14px;border:0;border-radius:8px;
+  background:#7957ff;color:white;margin:4px;
+  cursor:pointer;
 }
 #characterCanvas {
-  width: 100%;
-  height: 430px;
-  display: block;
-  border-radius: 12px;
-  background: #080b16;
-  touch-action: pan-y;
+  width:100%;height:430px;display:block;
+  border-radius:12px;background:#080b16;
+  touch-action:none;
 }
-#characterStatus {
-  color: #b8b9ce;
-  margin-top: 10px;
-}
+#characterStatus {color:#b8b9ce}
 `;
 
 document.head.appendChild(style);
 
 const panel = document.createElement("section");
 panel.id = "characterStudio";
-
 panel.innerHTML = `
-  <h2>3D Character Generator</h2>
+  <h2>Character Generator V2</h2>
   <p>აღწერე პერსონაჟი და შექმენი მისი 3D მოდელი.</p>
 
-  <input
-    id="characterPrompt"
-    placeholder="მაგ: მაღალი წითელი მონსტრი რქებით და ფრთებით"
-  >
+  <input id="characterPrompt"
+    placeholder="მაგ: იისფერი მონსტრი რქებით და ფრთებით">
 
   <button id="generateCharacter">შექმნა</button>
-  <button id="saveCharacter">შენახვა</button>
-  <button id="exportCharacter">JSON ექსპორტი</button>
+
+  <p>ანიმაციის რეჟიმი:</p>
+  <button data-motion="idle">Idle</button>
+  <button data-motion="walk">სიარული</button>
+  <button data-motion="run">სირბილი</button>
+  <button data-motion="fly">ფრენა</button>
 
   <canvas id="characterCanvas"></canvas>
 
-  <p id="characterStatus">მზად არის პერსონაჟის შესაქმნელად.</p>
+  <button id="saveCharacter">შენახვა</button>
+  <button id="exportCharacter">JSON ექსპორტი</button>
+
+  <p id="characterStatus">მზად არის.</p>
 `;
 
 const target =
@@ -83,18 +67,14 @@ const target =
 target.appendChild(panel);
 
 const canvas = document.getElementById("characterCanvas");
+const status = document.getElementById("characterStatus");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x080b16);
+scene.fog = new THREE.Fog(0x080b16, 10, 25);
 
-const camera = new THREE.PerspectiveCamera(
-  45,
-  1,
-  0.1,
-  100
-);
-
-camera.position.set(0, 2, 8);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 1.2, 7);
 
 const renderer = new THREE.WebGLRenderer({
   canvas,
@@ -102,296 +82,265 @@ const renderer = new THREE.WebGLRenderer({
 });
 
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x303050, 2));
 
 const light = new THREE.DirectionalLight(0xffffff, 3);
 light.position.set(4, 7, 5);
+light.castShadow = true;
 scene.add(light);
 
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(3, 48),
-  new THREE.MeshStandardMaterial({
-    color: 0x20243a,
-    roughness: 0.8
-  })
+  new THREE.MeshStandardMaterial({ color: 0x20243a })
 );
-
 floor.rotation.x = -Math.PI / 2;
-floor.position.y = -1.55;
+floor.position.y = -1.65;
+floor.receiveShadow = true;
 scene.add(floor);
 
 const character = new THREE.Group();
 scene.add(character);
 
-let currentConfig = {};
-let dragging = false;
-let previousX = 0;
+let parts = {};
+let currentConfig = null;
+let motion = "idle";
+let startTime = performance.now();
 
-function material(color) {
+function mat(color) {
   return new THREE.MeshStandardMaterial({
     color,
     roughness: 0.65
   });
 }
 
-function sphere(parent, x, y, z, sx, sy, sz, mat) {
+function sphere(parent, x, y, z, sx, sy, sz, material) {
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(1, 24, 18),
-    mat
+    material
   );
-
   mesh.position.set(x, y, z);
   mesh.scale.set(sx, sy, sz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
-
   return mesh;
 }
 
-function cylinder(parent, x, y, z, radius, height, mat) {
+function limb(parent, length, radius, material) {
+  const pivot = new THREE.Group();
+  parent.add(pivot);
+
   const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, height, 16),
-    mat
+    new THREE.CylinderGeometry(radius * 0.8, radius, length, 16),
+    material
   );
 
-  mesh.position.set(x, y, z);
-  parent.add(mesh);
+  mesh.position.y = -length / 2;
+  mesh.castShadow = true;
+  pivot.add(mesh);
 
+  return pivot;
+}
+
+function cone(parent, x, y, z, radius, height, material) {
+  const mesh = new THREE.Mesh(
+    new THREE.ConeGeometry(radius, height, 16),
+    material
+  );
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  parent.add(mesh);
   return mesh;
 }
 
-function horn(parent, x, y, z, mat) {
-  const mesh = new THREE.Mesh(
-    new THREE.ConeGeometry(0.16, 0.65, 12),
-    mat
-  );
-
-  mesh.position.set(x, y, z);
-  mesh.rotation.z = x > 0 ? -0.35 : 0.35;
-  parent.add(mesh);
-}
-
-function makeCharacter(config) {
+function createCharacter(config) {
   character.clear();
+  parts = {};
 
-  const bodyMat = material(config.color);
-  const darkMat = material(config.darkColor);
-  const eyeMat = material(0xffffff);
-  const blackMat = material(0x080808);
+  const bodyMat = mat(config.color);
+  const darkMat = mat(config.darkColor);
+  const eyeMat = mat(config.eyeColor);
 
-  const human = config.type === "human";
+  // Torso
+  parts.body = new THREE.Group();
+  character.add(parts.body);
 
-  // Body
-  sphere(character, 0, 0, 0, 0.72, 1, 0.42, bodyMat);
+  sphere(parts.body, 0, 0, 0, 0.65, 0.85, 0.38, bodyMat);
 
   // Head
+  parts.head = new THREE.Group();
+  parts.head.position.y = 1.15;
+  parts.body.add(parts.head);
+
   sphere(
-    character,
-    0,
-    1.25,
-    0,
-    human ? 0.42 : 0.58,
-    human ? 0.5 : 0.55,
-    0.45,
-    bodyMat
+    parts.head, 0, 0.35, 0,
+    config.type === "monster" ? 0.55 : 0.4,
+    0.52, 0.43, bodyMat
   );
 
   // Eyes
   for (const side of [-1, 1]) {
-    sphere(character, side * 0.19, 1.34, 0.39, 0.09, 0.12, 0.07, eyeMat);
-    sphere(character, side * 0.19, 1.34, 0.45, 0.045, 0.07, 0.035, blackMat);
+    sphere(parts.head, side * 0.18, 0.4, 0.38,
+      0.09, 0.11, 0.07, eyeMat);
   }
 
   // Arms
+  parts.arms = [];
+
   for (const side of [-1, 1]) {
-    const arm = cylinder(
-      character,
-      side * 0.88,
-      0.05,
-      0,
-      human ? 0.16 : 0.22,
-      1.05,
-      bodyMat
-    );
-
+    const arm = limb(parts.body, 0.85, 0.16, bodyMat);
+    arm.position.set(side * 0.68, 0.45, 0);
     arm.rotation.z = side * -0.25;
-
-    sphere(character, side * 0.91, -0.52, 0, 0.2, 0.2, 0.2, darkMat);
+    parts.arms.push(arm);
   }
 
   // Legs
-  for (const side of [-1, 1]) {
-    cylinder(
-      character,
-      side * 0.32,
-      -1.05,
-      0,
-      0.22,
-      0.85,
-      darkMat
-    );
+  parts.legs = [];
 
-    sphere(
-      character,
-      side * 0.32,
-      -1.48,
-      0.12,
-      0.25,
-      0.14,
-      0.35,
-      darkMat
-    );
+  for (const side of [-1, 1]) {
+    const leg = limb(character, 0.9, 0.2, darkMat);
+    leg.position.set(side * 0.28, -0.55, 0);
+    parts.legs.push(leg);
+
+    sphere(leg, 0, -0.9, 0.12, 0.23, 0.13, 0.3, darkMat);
   }
 
-  // Monster horns
+  // Horns
   if (config.horns) {
-    horn(character, -0.36, 1.78, 0, darkMat);
-    horn(character, 0.36, 1.78, 0, darkMat);
+    cone(parts.head, -0.35, 0.95, 0, 0.16, 0.65, darkMat);
+    cone(parts.head, 0.35, 0.95, 0, 0.16, 0.65, darkMat);
   }
 
   // Wings
+  parts.wings = [];
+
   if (config.wings) {
     for (const side of [-1, 1]) {
-      const wing = sphere(
-        character,
-        side * 1.05,
-        0.75,
-        -0.25,
-        0.65,
-        0.85,
-        0.12,
-        darkMat
+      const wing = new THREE.Group();
+      wing.position.set(side * 0.55, 0.45, -0.2);
+      parts.body.add(wing);
+
+      const shape = sphere(
+        wing, side * 0.45, 0.15, 0,
+        0.65, 0.85, 0.12, darkMat
       );
 
-      wing.rotation.z = side * -0.5;
+      shape.rotation.z = side * -0.4;
+      parts.wings.push({ group: wing, side });
     }
   }
 
   // Tail
   if (config.tail) {
-    const tail = cylinder(
-      character,
-      0,
-      -0.45,
-      -0.75,
-      0.13,
-      1.1,
+    parts.tail = new THREE.Group();
+    parts.tail.position.set(0, -0.3, -0.35);
+    parts.body.add(parts.tail);
+
+    const tail = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.16, 1.2, 12),
       darkMat
     );
-
+    tail.position.z = -0.5;
     tail.rotation.x = Math.PI / 2;
-    tail.rotation.z = -0.6;
+    parts.tail.add(tail);
   }
 
-  // Spikes
+  // Back spikes
   if (config.spikes) {
     for (let i = 0; i < 5; i++) {
-      const spike = new THREE.Mesh(
-        new THREE.ConeGeometry(0.13, 0.4, 10),
-        darkMat
+      cone(
+        parts.body,
+        0, 0.55 - i * 0.23, -0.4,
+        0.13, 0.35, darkMat
       );
-
-      spike.position.set(0, 0.3 + i * 0.23, -0.4);
-      character.add(spike);
     }
   }
 
-  // Four arms
+  // Extra arms
   if (config.fourArms) {
     for (const side of [-1, 1]) {
-      const arm = cylinder(
-        character,
-        side * 0.85,
-        -0.45,
-        0,
-        0.17,
-        0.85,
-        bodyMat
-      );
-
-      arm.rotation.z = side * -0.3;
+      const arm = limb(parts.body, 0.75, 0.13, bodyMat);
+      arm.position.set(side * 0.72, -0.25, 0);
+      parts.arms.push(arm);
     }
   }
+
+  character.position.y = 0;
 }
 
 function interpretPrompt(prompt) {
   const p = prompt.toLowerCase();
 
-  const monsterWords = [
-    "monster", "demon", "creature", "beast",
-    "მონსტრი", "დემონი", "არსება", "ურჩხული"
-  ];
-
-  const colorMap = [
-    { words: ["red", "წითელი"], color: 0xc62828 },
-    { words: ["green", "მწვანე"], color: 0x278b45 },
-    { words: ["blue", "ლურჯი"], color: 0x2468c7 },
-    { words: ["black", "შავი"], color: 0x252535 },
-    { words: ["purple", "იისფერი"], color: 0x7836a8 },
-    { words: ["gold", "ოქროსფერი"], color: 0xd6a52c }
-  ];
+  const has = (...words) =>
+    words.some(word => p.includes(word));
 
   let color = 0x8b91ad;
 
-  for (const item of colorMap) {
-    if (item.words.some(word => p.includes(word))) {
-      color = item.color;
+  const colors = [
+    [["red", "წითელი"], 0xc62828],
+    [["green", "მწვანე"], 0x278b45],
+    [["blue", "ლურჯი"], 0x2468c7],
+    [["black", "შავი"], 0x252535],
+    [["purple", "იისფერი"], 0x7836a8],
+    [["gold", "ოქროსფერი"], 0xd6a52c],
+    [["white", "თეთრი"], 0xe5e5e5]
+  ];
+
+  for (const [words, value] of colors) {
+    if (has(...words)) {
+      color = value;
       break;
     }
   }
 
-  const monster = monsterWords.some(word => p.includes(word));
+  const monster = has(
+    "monster", "demon", "creature", "beast",
+    "მონსტრი", "დემონი", "ურჩხული", "არსება"
+  );
 
   return {
     type: monster ? "monster" : "human",
     color,
     darkColor: 0x292b3b,
-    horns: /horn|რქა|რქებით/.test(p),
-    wings: /wing|ფრთა|ფრთებით/.test(p),
-    tail: /tail|კუდი|კუდით/.test(p),
-    spikes: /spike|ეკალი|ეკლებით/.test(p),
-    fourArms: /four arms|ოთხი ხელი/.test(p)
+    eyeColor: has("glowing eyes", "მანათობელი თვალები")
+      ? 0x00ffff : 0xffffff,
+    horns: has("horn", "რქა"),
+    wings: has("wing", "ფრთა"),
+    tail: has("tail", "კუდ"),
+    spikes: has("spike", "ეკალ"),
+    fourArms: has("four arms", "ოთხი ხელი")
   };
 }
-
-function resize() {
-  const width = canvas.clientWidth || 500;
-  const height = canvas.clientHeight || 430;
-
-  renderer.setSize(width, height, false);
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-}
-
-window.addEventListener("resize", resize);
-resize();
-
-function animate() {
-  requestAnimationFrame(animate);
-  renderer.render(scene, camera);
-}
-
-animate();
 
 document.getElementById("generateCharacter").onclick = () => {
   const prompt = document.getElementById("characterPrompt").value.trim();
 
   if (!prompt) {
-    document.getElementById("characterStatus").textContent =
-      "ჯერ აღწერე პერსონაჟი.";
+    status.textContent = "ჯერ აღწერე პერსონაჟი.";
     return;
   }
 
   currentConfig = interpretPrompt(prompt);
-  makeCharacter(currentConfig);
+  createCharacter(currentConfig);
+  motion = "idle";
+  startTime = performance.now();
 
-  document.getElementById("characterStatus").textContent =
-    "პერსონაჟი შეიქმნა 3D სივრცეში.";
+  status.textContent = "პერსონაჟი შეიქმნა!";
 };
 
+document.querySelectorAll("[data-motion]").forEach(button => {
+  button.onclick = () => {
+    motion = button.dataset.motion;
+    startTime = performance.now();
+    status.textContent = "ანიმაცია: " + motion;
+  };
+});
+
 document.getElementById("saveCharacter").onclick = () => {
-  if (!Object.keys(currentConfig).length) {
-    alert("ჯერ შექმენი პერსონაჟი.");
+  if (!currentConfig) {
+    status.textContent = "ჯერ შექმენი პერსონაჟი.";
     return;
   }
 
@@ -406,20 +355,19 @@ document.getElementById("saveCharacter").onclick = () => {
   });
 
   localStorage.setItem("aiStudioCharacters", JSON.stringify(saved));
-
-  document.getElementById("characterStatus").textContent =
-    "პერსონაჟი შენახულია.";
+  status.textContent = "პერსონაჟი შენახულია!";
 };
 
 document.getElementById("exportCharacter").onclick = () => {
-  if (!Object.keys(currentConfig).length) {
-    alert("ჯერ შექმენი პერსონაჟი.");
+  if (!currentConfig) {
+    status.textContent = "ჯერ შექმენი პერსონაჟი.";
     return;
   }
 
   const data = {
     prompt: document.getElementById("characterPrompt").value,
-    config: currentConfig
+    config: currentConfig,
+    animation: motion
   };
 
   const blob = new Blob(
@@ -429,13 +377,16 @@ document.getElementById("exportCharacter").onclick = () => {
 
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-
   a.href = url;
-  a.download = "character.json";
+  a.download = "character-v2.json";
   a.click();
 
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+
+// Drag to rotate
+let dragging = false;
+let previousX = 0;
 
 canvas.addEventListener("pointerdown", event => {
   dragging = true;
@@ -445,16 +396,78 @@ canvas.addEventListener("pointerdown", event => {
 
 canvas.addEventListener("pointermove", event => {
   if (!dragging) return;
-
-  const movement = event.clientX - previousX;
-  character.rotation.y += movement * 0.01;
+  character.rotation.y += (event.clientX - previousX) * 0.01;
   previousX = event.clientX;
 });
 
-canvas.addEventListener("pointerup", () => {
-  dragging = false;
-});
+canvas.addEventListener("pointerup", () => dragging = false);
+canvas.addEventListener("pointercancel", () => dragging = false);
 
-canvas.addEventListener("pointercancel", () => {
-  dragging = false;
-});
+function resize() {
+  const width = canvas.clientWidth || 500;
+  const height = canvas.clientHeight || 430;
+
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+
+const observer = new ResizeObserver(resize);
+observer.observe(canvas);
+resize();
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const t = (performance.now() - startTime) / 1000;
+  const speed = motion === "run" ? 12 : 6;
+
+  character.rotation.y += 0;
+
+  if (motion === "idle") {
+    character.position.y = Math.sin(t * 2) * 0.04;
+    character.rotation.z = Math.sin(t) * 0.015;
+  }
+
+  if (motion === "walk" || motion === "run") {
+    const swing = Math.sin(t * speed) * 0.55;
+
+    parts.legs?.forEach((leg, i) => {
+      leg.rotation.x = swing * (i === 0 ? 1 : -1);
+    });
+
+    parts.arms?.forEach((arm, i) => {
+      arm.rotation.x = -swing * (i % 2 === 0 ? 1 : -1);
+    });
+
+    character.position.y = Math.abs(Math.sin(t * speed)) *
+      (motion === "run" ? 0.14 : 0.07);
+  }
+
+  if (motion === "fly") {
+    character.position.y = 0.35 + Math.sin(t * 3) * 0.12;
+
+    parts.wings?.forEach(wing => {
+      wing.group.rotation.z =
+        wing.side * (0.5 + Math.sin(t * 10) * 0.35);
+    });
+
+    parts.arms?.forEach(arm => {
+      arm.rotation.x = -0.3;
+    });
+  }
+
+  if (parts.tail) {
+    parts.tail.rotation.y = Math.sin(t * 3) * 0.35;
+  }
+
+  if (motion !== "fly") {
+    parts.wings?.forEach(wing => {
+      wing.group.rotation.z = wing.side * 0.15;
+    });
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
