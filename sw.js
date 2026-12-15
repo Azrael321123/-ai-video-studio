@@ -1,5 +1,5 @@
 
-const CACHE = "ai-video-studio-v2";
+const CACHE = "ai-video-studio-v3";
 
 const FILES = [
     "./",
