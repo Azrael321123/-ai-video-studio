@@ -1,436 +1,344 @@
 
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
+(function () {
+  if (window.v8Started) return;
+  window.v8Started = true;
 
-(() => {
-  if (document.getElementById("facialAnimationV8")) return;
+  function startV8() {
+    const THREE = window.THREE;
 
-  const page = document.getElementById("createPage") || document.body;
+    const panel = document.createElement("section");
+    panel.id = "facialAnimationV8";
 
-  const panel = document.createElement("section");
-  panel.id = "facialAnimationV8";
-  panel.style.cssText = `
-    background:#151525;color:white;padding:18px;
-    margin:20px 0;border-radius:16px;font-family:Arial;
-  `;
-
-  panel.innerHTML = `
-    <h2>Facial Animation & Lip Sync V8</h2>
-    <p>სახის ანიმაცია და მეტყველება</p>
-
-    <textarea id="v8Text" placeholder="ჩაწერე ტექსტი ქართულად..."
-      style="width:100%;height:80px;padding:10px;
-      border-radius:8px;"></textarea>
-
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;">
-      <button id="v8Speak">Speak & Animate</button>
-      <button id="v8Stop">Stop</button>
-      <button id="v8Blink">Blink</button>
-      <button id="v8Reset">Reset</button>
-    </div>
-
-    <h3>Emotions</h3>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;">
-      <button data-emotion="happy">😊 Happy</button>
-      <button data-emotion="sad">😢 Sad</button>
-      <button data-emotion="angry">😠 Angry</button>
-      <button data-emotion="surprised">😮 Surprised</button>
-      <button data-emotion="neutral">😐 Neutral</button>
-    </div>
-
-    <p id="v8Status">Ready</p>
-    
-<h3>ქართული აუდიო</h3>
-
-<input
-  type="file"
-  id="v8AudioFile"
-  accept="audio/*"
-  style="width:100%;margin:10px 0;"
->
-
-<audio
-  id="v8AudioPlayer"
-  controls
-  style="width:100%;"
-></audio>
-
-<button id="v8AudioPlay">
-  Play Audio & Animate
-</button>
-    <div id="v8Canvas"
-      style="width:100%;height:420px;background:#080817;
-      border-radius:12px;overflow:hidden;"></div>
-  `;
-
-  page.appendChild(panel);
-
-  panel.querySelectorAll("button").forEach(button => {
-    button.style.cssText = `
-      background:#6849dc;color:white;border:0;
-      border-radius:8px;padding:10px 13px;
-      margin:3px;font-weight:bold;
+    panel.style.cssText = `
+      background:#171827;color:white;padding:18px;
+      margin:20px 0;border-radius:16px;
+      font-family:Arial,sans-serif;
     `;
-  });
 
-  const container = panel.querySelector("#v8Canvas");
+    panel.innerHTML = `
+      <h2>V8 – Facial Animation & Lip Sync</h2>
 
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x080817);
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
+        <button data-emotion="happy">ბედნიერი</button>
+        <button data-emotion="sad">მოწყენილი</button>
+        <button data-emotion="angry">გაბრაზებული</button>
+        <button data-emotion="surprised">გაკვირვებული</button>
+        <button data-emotion="neutral">ნეიტრალური</button>
+      </div>
 
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-  camera.position.set(0, 0, 5);
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="v8Blink">დახამხამება</button>
+        <button id="v8Reset">თავიდან</button>
+      </div>
 
-  const renderer = new THREE.WebGLRenderer({antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  container.appendChild(renderer.domElement);
+      <h3>ქართული აუდიო</h3>
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x555577, 2));
+      <input
+        type="file"
+        id="v8AudioFile"
+        accept="audio/*,.mp3,.wav,.m4a"
+        style="display:block;width:100%;margin:12px 0;color:white"
+      >
 
-  const light = new THREE.DirectionalLight(0xffffff, 2);
-  light.position.set(2, 3, 5);
-  scene.add(light);
+      <audio id="v8AudioPlayer" controls
+        playsinline style="width:100%">
+      </audio>
 
-  const head = new THREE.Group();
-  scene.add(head);
+      <button id="v8AudioPlay">აუდიოს გაშვება</button>
 
-  const skin = new THREE.MeshStandardMaterial({color:0xffc49b});
-  const dark = new THREE.MeshStandardMaterial({color:0x171020});
-  const white = new THREE.MeshStandardMaterial({color:0xffffff});
-  const iris = new THREE.MeshStandardMaterial({color:0x2875c9});
-  const mouthMat = new THREE.MeshStandardMaterial({color:0x721c32});
+      <p id="v8Status">აირჩიე აუდიო ფაილი</p>
 
-  const face = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 48, 48),
-    skin
-  );
-  face.scale.set(0.78, 1, 0.55);
-  head.add(face);
+      <div id="v8Canvas"
+        style="width:100%;height:420px;background:#090b18;
+        border-radius:12px;overflow:hidden">
+      </div>
+    `;
 
-  function sphere(parent, mat, x, y, z, sx, sy, sz) {
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 24, 24), mat
-    );
-    mesh.position.set(x,y,z);
-    mesh.scale.set(sx,sy,sz);
-    parent.add(mesh);
-    return mesh;
-  }
+    const target =
+      document.querySelector("#createPage") ||
+      document.querySelector("main") ||
+      document.body;
 
-  const eyes = [];
+    target.appendChild(panel);
 
-  [-0.3, 0.3].forEach(x => {
-    const eye = new THREE.Group();
-    eye.position.set(x,0.18,0.46);
-    head.add(eye);
-
-    sphere(eye, white, 0,0,0,0.16,0.12,0.06);
-    sphere(eye, iris, 0,0,0.05,0.075,0.08,0.035);
-    sphere(eye, dark, 0,0,0.08,0.035,0.045,0.02);
-
-    const lid = sphere(eye, skin, 0,0.13,0.08,0.17,0.01,0.07);
-    eyes.push({eye,lid});
-  });
-
-  const mouth = new THREE.Group();
-  mouth.position.set(0,-0.38,0.49);
-  head.add(mouth);
-
-  const mouthOpening = sphere(
-    mouth,mouthMat,0,0,0,0.19,0.015,0.035
-  );
-
-  const teeth = sphere(
-    mouth,white,0,0.01,0.025,0.13,0.008,0.012
-  );
-
-// V8 Audio Reactive Lip Sync
-let audioContext = null;
-let audioAnalyser = null;
-let audioSource = null;
-let audioData = null;
-
-const audioFile = panel.querySelector("#v8AudioFile");
-const audioPlayer = panel.querySelector("#v8AudioPlayer");
-const audioPlay = panel.querySelector("#v8AudioPlay");
-
-audioFile.addEventListener("change", function () {
-    const file = this.files[0];
-
-    if (!file) {
-        panel.querySelector("#v8Status").textContent =
-            "ფაილი არ აირჩა";
-        return;
-    }
-
-    const audioURL = URL.createObjectURL(file);
-
-    audioPlayer.pause();
-    audioPlayer.src = audioURL;
-    audioPlayer.load();
-
-    audioPlayer.onloadeddata = function () {
-        panel.querySelector("#v8Status").textContent =
-            "აუდიო ჩაიტვირთა: " + file.name;
-    };
-
-    audioPlayer.onerror = function () {
-        panel.querySelector("#v8Status").textContent =
-            "აუდიოს წაკითხვა ვერ მოხერხდა";
-    };
-});
-
-  audioPlayer.src = URL.createObjectURL(file);
-
-  panel.querySelector("#v8Status").textContent =
-    "ქართული აუდიო მზადაა";
-});
-
-audioPlay.addEventListener("click", async () => {
-  if (!audioPlayer.src) {
-    panel.querySelector("#v8Status").textContent =
-      "ჯერ ატვირთე აუდიო";
-    return;
-  }
-
-  const AudioContextClass =
-    window.AudioContext || window.webkitAudioContext;
-
-  if (!AudioContextClass) {
-    panel.querySelector("#v8Status").textContent =
-      "AudioContext მიუწვდომელია";
-    return;
-  }
-
-  if (!audioContext) {
-    audioContext = new AudioContextClass();
-
-    audioAnalyser = audioContext.createAnalyser();
-    audioAnalyser.fftSize = 256;
-
-    audioSource =
-      audioContext.createMediaElementSource(audioPlayer);
-
-    audioSource.connect(audioAnalyser);
-    audioAnalyser.connect(audioContext.destination);
-
-    audioData = new Uint8Array(
-      audioAnalyser.frequencyBinCount
-    );
-  }
-
-  await audioContext.resume();
-
-  try {
-    await audioPlayer.play();
-    panel.querySelector("#v8Status").textContent =
-      "ქართული აუდიო უკრავს";
-  } catch (error) {
-    panel.querySelector("#v8Status").textContent =
-      "აუდიოს გაშვება ვერ მოხერხდა";
-  }
-});
-
-  const brows = [];
-
-  [-0.3,0.3].forEach(x => {
-    const brow = sphere(
-      head,dark,x,0.39,0.48,0.18,0.035,0.035
-    );
-    brows.push(brow);
-  });
-
-  let speaking = false;
-  let blinkTimer = 0;
-  let blinkAmount = 0;
-  let emotion = "neutral";
-  let speechTimer = 0;
-
-  function setEmotion(value) {
-    emotion = value;
-
-    brows[0].rotation.z = 0;
-    brows[1].rotation.z = 0;
-
-    if(value === "happy") {
-      mouthOpening.scale.y = 0.07;
-      brows.forEach(b => b.position.y = 0.40);
-    }
-
-    if(value === "sad") {
-      mouthOpening.scale.y = 0.025;
-      brows[0].rotation.z = -0.25;
-      brows[1].rotation.z = 0.25;
-    }
-
-    if(value === "angry") {
-      mouthOpening.scale.y = 0.025;
-      brows[0].rotation.z = 0.3;
-      brows[1].rotation.z = -0.3;
-    }
-
-    if(value === "surprised") {
-      mouthOpening.scale.y = 0.12;
-      brows.forEach(b => b.position.y = 0.46);
-    }
-
-    if(value === "neutral") {
-      mouthOpening.scale.y = 0.015;
-      brows.forEach(b => b.position.y = 0.39);
-    }
-
-    panel.querySelector("#v8Status").textContent =
-      "Emotion: " + value;
-  }
-
-  function blink() {
-    blinkAmount = 1;
-  }
-
-  panel.querySelector("#v8Blink").onclick = blink;
-
-  panel.querySelectorAll("[data-emotion]").forEach(button => {
-    button.onclick = () => setEmotion(button.dataset.emotion);
-  });
-
-  function stopSpeech() {
-    if ("speechSynthesis" in window) {
-      speechSynthesis.cancel();
-    }
-
-    speaking = false;
-    mouthOpening.scale.y = 0.015;
-    panel.querySelector("#v8Status").textContent = "Stopped";
-  }
-
-  panel.querySelector("#v8Stop").onclick = stopSpeech;
-
-  panel.querySelector("#v8Speak").onclick = () => {
-    const text = panel.querySelector("#v8Text").value.trim();
-    if (!text) {
+    if (!THREE) {
       panel.querySelector("#v8Status").textContent =
-        "ჯერ ჩაწერე ტექსტი";
+        "Three.js ვერ ჩაიტვირთა";
       return;
     }
 
-    if (!("speechSynthesis" in window)) {
-      panel.querySelector("#v8Status").textContent =
-        "ამ ბრაუზერს მეტყველების ფუნქცია არ აქვს";
-      return;
-    }
+    const canvasBox = panel.querySelector("#v8Canvas");
 
-    speechSynthesis.cancel();
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x090b18);
 
-    const utterance = new SpeechSynthesisUtterance(text);
-utterance.lang = "ka-GE";
+    const camera = new THREE.PerspectiveCamera(
+      40, 1, 0.1, 100
+    );
+    camera.position.set(0, 0, 6);
 
-const voices = speechSynthesis.getVoices();
-
-const georgianVoice = voices.find(voice =>
-  voice.lang.toLowerCase().startsWith("ka")
-);
-
-if (georgianVoice) {
-  utterance.voice = georgianVoice;
-} else {
-  panel.querySelector("#v8Status").textContent =
-    "ქართული ხმა ამ მოწყობილობაზე ვერ მოიძებნა";
-  return;
-}
-
-    utterance.onend = () => {
-      speaking = false;
-      mouthOpening.scale.y = 0.015;
-      panel.querySelector("#v8Status").textContent = "Finished";
-    };
-
-    utterance.onerror = () => {
-      speaking = false;
-      panel.querySelector("#v8Status").textContent =
-        "ხმის გენერირება ვერ მოხერხდა";
-    };
-
-    speechSynthesis.speak(utterance);
-  };
-
-  panel.querySelector("#v8Reset").onclick = () => {
-    stopSpeech();
-    setEmotion("neutral");
-    head.rotation.set(0,0,0);
-  };
-
-  const clock = new THREE.Clock();
-
-  function resize() {
-    const w = container.clientWidth || 400;
-    const h = container.clientHeight || 420;
-    camera.aspect = w/h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w,h);
-  }
-
-  function animate() {
-    requestAnimationFrame(animate);
-
-    const dt = Math.min(clock.getDelta(),0.05);
-    const t = clock.elapsedTime;
-
-    blinkTimer += dt;
-
-    if(blinkTimer > 3.5) {
-      blink();
-      blinkTimer = 0;
-    }
-
-    if(blinkAmount > 0) {
-      blinkAmount = Math.max(0,blinkAmount-dt*8);
-    }
-
-    eyes.forEach(({eye,lid}) => {
-      eye.scale.y = Math.max(0.08,1-blinkAmount);
-      lid.position.y = 0.13-blinkAmount*0.1;
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true
     });
 
-    
-let audioLevel = 0;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    canvasBox.appendChild(renderer.domElement);
 
-if (audioAnalyser && audioPlayer && !audioPlayer.paused) {
-  audioAnalyser.getByteFrequencyData(audioData);
+    function resize() {
+      const w = canvasBox.clientWidth;
+      const h = canvasBox.clientHeight;
 
-  let total = 0;
-  for (let i = 0; i < audioData.length; i++) {
-    total += audioData[i];
+      if (!w || !h) return;
+
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+
+    resize();
+    window.addEventListener("resize", resize);
+
+    scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(3, 4, 5);
+    scene.add(light);
+
+    const head = new THREE.Group();
+    scene.add(head);
+
+    function sphere(parent, color, x, y, z, sx, sy, sz) {
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 32, 24),
+        new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.7
+        })
+      );
+
+      mesh.position.set(x, y, z);
+      mesh.scale.set(sx, sy, sz);
+      parent.add(mesh);
+      return mesh;
+    }
+
+    sphere(head, 0xe2ad83, 0, 0, 0, 1.05, 1.35, 0.85);
+
+    const eyeWhite1 = sphere(
+      head, 0xffffff, -0.42, 0.3, 0.72, 0.2, 0.25, 0.1
+    );
+
+    const eyeWhite2 = sphere(
+      head, 0xffffff, 0.42, 0.3, 0.72, 0.2, 0.25, 0.1
+    );
+
+    sphere(head, 0x222222, -0.42, 0.3, 0.81, 0.09, 0.13, 0.05);
+    sphere(head, 0x222222, 0.42, 0.3, 0.81, 0.09, 0.13, 0.05);
+
+    const brow1 = sphere(
+      head, 0x442b20, -0.42, 0.62, 0.75, 0.23, 0.045, 0.06
+    );
+
+    const brow2 = sphere(
+      head, 0x442b20, 0.42, 0.62, 0.75, 0.23, 0.045, 0.06
+    );
+
+    sphere(head, 0xd8956d, 0, 0.02, 0.86, 0.13, 0.2, 0.13);
+
+    const mouth = sphere(
+      head, 0x401015, 0, -0.48, 0.79, 0.25, 0.025, 0.06
+    );
+
+    const teeth = sphere(
+      head, 0xffffff, 0, -0.45, 0.85, 0.17, 0.018, 0.025
+    );
+
+    let emotion = "neutral";
+    let blinkTime = 0;
+
+    function setEmotion(value) {
+      emotion = value;
+
+      brow1.rotation.z = 0;
+      brow2.rotation.z = 0;
+      mouth.scale.y = 0.025;
+
+      if (value === "happy") {
+        mouth.scale.y = 0.09;
+      }
+
+      if (value === "sad") {
+        brow1.rotation.z = -0.3;
+        brow2.rotation.z = 0.3;
+        mouth.scale.y = 0.04;
+      }
+
+      if (value === "angry") {
+        brow1.rotation.z = 0.3;
+        brow2.rotation.z = -0.3;
+      }
+
+      if (value === "surprised") {
+        mouth.scale.y = 0.16;
+        eyeWhite1.scale.y = 0.3;
+        eyeWhite2.scale.y = 0.3;
+      } else {
+        eyeWhite1.scale.y = 0.25;
+        eyeWhite2.scale.y = 0.25;
+      }
+    }
+
+    panel.querySelectorAll("[data-emotion]").forEach(button => {
+      button.addEventListener("click", () => {
+        setEmotion(button.dataset.emotion);
+      });
+    });
+
+    panel.querySelector("#v8Blink").onclick = () => {
+      blinkTime = 0.2;
+    };
+
+    panel.querySelector("#v8Reset").onclick = () => {
+      setEmotion("neutral");
+      head.rotation.set(0, 0, 0);
+      mouth.scale.y = 0.025;
+    };
+
+    const audioFile = panel.querySelector("#v8AudioFile");
+    const audioPlayer = panel.querySelector("#v8AudioPlayer");
+    const status = panel.querySelector("#v8Status");
+
+    let audioContext = null;
+    let analyser = null;
+    let source = null;
+    let audioData = null;
+
+    audioFile.addEventListener("change", function () {
+      const file = this.files && this.files[0];
+
+      if (!file) {
+        status.textContent = "ფაილი არ არის არჩეული";
+        return;
+      }
+
+      audioPlayer.pause();
+
+      if (audioPlayer.src.startsWith("blob:")) {
+        URL.revokeObjectURL(audioPlayer.src);
+      }
+
+      audioPlayer.src = URL.createObjectURL(file);
+      audioPlayer.load();
+
+      status.textContent =
+        "არჩეულია: " + file.name + " (" +
+        Math.round(file.size / 1024) + " KB)";
+
+      audioPlayer.oncanplay = () => {
+        status.textContent = "აუდიო მზადაა: " + file.name;
+      };
+
+      audioPlayer.onerror = () => {
+        status.textContent = "აუდიოს წაკითხვა ვერ მოხერხდა";
+      };
+    });
+
+    panel.querySelector("#v8AudioPlay").addEventListener(
+      "click", async () => {
+
+        if (!audioPlayer.src) {
+          status.textContent = "ჯერ აირჩიე აუდიო";
+          return;
+        }
+
+        try {
+          if (!audioContext) {
+            const AudioContextClass =
+              window.AudioContext ||
+              window.webkitAudioContext;
+
+            if (!AudioContextClass) {
+              status.textContent =
+                "AudioContext მიუწვდომელია";
+              return;
+            }
+
+            audioContext = new AudioContextClass();
+
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 256;
+
+            source =
+              audioContext.createMediaElementSource(audioPlayer);
+
+            source.connect(analyser);
+            analyser.connect(audioContext.destination);
+
+            audioData = new Uint8Array(
+              analyser.frequencyBinCount
+            );
+          }
+
+          await audioContext.resume();
+          await audioPlayer.play();
+
+          status.textContent = "ქართული აუდიო უკრავს";
+        } catch (error) {
+          status.textContent =
+            "შეცდომა: " + error.message;
+        }
+      }
+    );
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const dt = clock.getDelta();
+
+      if (blinkTime > 0) {
+        blinkTime -= dt;
+        eyeWhite1.scale.y = 0.02;
+        eyeWhite2.scale.y = 0.02;
+      } else if (emotion !== "surprised") {
+        eyeWhite1.scale.y = 0.25;
+        eyeWhite2.scale.y = 0.25;
+      }
+
+      let level = 0;
+
+      if (analyser && !audioPlayer.paused) {
+        analyser.getByteFrequencyData(audioData);
+
+        let total = 0;
+
+        for (let i = 0; i < audioData.length; i++) {
+          total += audioData[i];
+        }
+
+        level = total / audioData.length / 255;
+      }
+
+      if (!audioPlayer.paused && level > 0.01) {
+        mouth.scale.y = 0.025 + level * 0.8;
+      } else if (emotion === "neutral") {
+        mouth.scale.y = 0.025;
+      }
+
+      head.rotation.y = Math.sin(
+        performance.now() * 0.0005
+      ) * 0.05;
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
   }
 
-  audioLevel = total / audioData.length / 255;
-}
-
-if (speaking) {
-  speechTimer += dt;
-}
-
-if (speaking || audioLevel > 0.015) {
-  const movement = speaking
-    ? Math.abs(Math.sin(speechTimer * 15)) * 0.08
-    : audioLevel * 0.65;
-
-  mouthOpening.scale.y = 0.025 + movement;
-} else if (emotion === "neutral") {
-  mouthOpening.scale.y = 0.015;
-}
-
-
-    head.rotation.y = Math.sin(t*0.5)*0.08;
-    head.rotation.z = Math.sin(t*0.7)*0.025;
-
-    renderer.render(scene,camera);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", startV8);
+  } else {
+    startV8();
   }
-
-  resize();
-  window.addEventListener("resize",resize);
-  animate();
-
-  setEmotion("neutral");
-
-  console.log("Facial Animation V8 loaded");
 })();
-
