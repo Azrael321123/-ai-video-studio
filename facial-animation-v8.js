@@ -216,13 +216,21 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     speechSynthesis.cancel();
 
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "ka-GE";
+utterance.lang = "ka-GE";
 
-    utterance.onstart = () => {
-      speaking = true;
-      panel.querySelector("#v8Status").textContent =
-        "Speaking...";
-    };
+const voices = speechSynthesis.getVoices();
+
+const georgianVoice = voices.find(voice =>
+  voice.lang.toLowerCase().startsWith("ka")
+);
+
+if (georgianVoice) {
+  utterance.voice = georgianVoice;
+} else {
+  panel.querySelector("#v8Status").textContent =
+    "ქართული ხმა ამ მოწყობილობაზე ვერ მოიძებნა";
+  return;
+}
 
     utterance.onend = () => {
       speaking = false;
