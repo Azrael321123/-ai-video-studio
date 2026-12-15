@@ -153,9 +153,31 @@ const audioFile = panel.querySelector("#v8AudioFile");
 const audioPlayer = panel.querySelector("#v8AudioPlayer");
 const audioPlay = panel.querySelector("#v8AudioPlay");
 
-audioFile.addEventListener("change", () => {
-  const file = audioFile.files[0];
-  if (!file) return;
+audioFile.addEventListener("change", function () {
+    const file = this.files[0];
+
+    if (!file) {
+        panel.querySelector("#v8Status").textContent =
+            "ფაილი არ აირჩა";
+        return;
+    }
+
+    const audioURL = URL.createObjectURL(file);
+
+    audioPlayer.pause();
+    audioPlayer.src = audioURL;
+    audioPlayer.load();
+
+    audioPlayer.onloadeddata = function () {
+        panel.querySelector("#v8Status").textContent =
+            "აუდიო ჩაიტვირთა: " + file.name;
+    };
+
+    audioPlayer.onerror = function () {
+        panel.querySelector("#v8Status").textContent =
+            "აუდიოს წაკითხვა ვერ მოხერხდა";
+    };
+});
 
   audioPlayer.src = URL.createObjectURL(file);
 
