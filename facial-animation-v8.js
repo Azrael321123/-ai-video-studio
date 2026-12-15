@@ -38,7 +38,25 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     </div>
 
     <p id="v8Status">Ready</p>
+    
+<h3>ქართული აუდიო</h3>
 
+<input
+  type="file"
+  id="v8AudioFile"
+  accept="audio/*"
+  style="width:100%;margin:10px 0;"
+>
+
+<audio
+  id="v8AudioPlayer"
+  controls
+  style="width:100%;"
+></audio>
+
+<button id="v8AudioPlay">
+  Play Audio & Animate
+</button>
     <div id="v8Canvas"
       style="width:100%;height:420px;background:#080817;
       border-radius:12px;overflow:hidden;"></div>
