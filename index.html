@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ka">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090914">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI Video Studio">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<title>AI Video Studio</title>
+</head>
+
+<body>
+
+<header class="topbar">
+    <div class="brand">
+        <div class="logo">AI</div>
+        <div>
+            <h1>VIDEO STUDIO</h1>
+            <small>YOUR CREATIVE ENGINE</small>
+        </div>
+    </div>
+    <button class="install" id="installBtn">INSTALL</button>
+</header>
+
+<main>
+
+<section class="hero">
+    <div class="eyebrow">CREATIVE INTELLIGENCE</div>
+    <h2>Create beyond<br><span>imagination.</span></h2>
+    <p>შექმენი საკუთარი კინემატოგრაფიული სამყარო.</p>
+    <button class="primary" onclick="showPage('create')">
+        + ახალი პროექტი
+    </button>
+</section>
+
+<section id="homePage" class="page active">
+
+    <div class="section-heading">
+        <h3>STUDIO MODULES</h3>
+        <span>01 / 07</span>
+    </div>
+
+    <div class="module-grid">
+
+        <button class="module" onclick="showPage('create')">
+            <span>✦</span>
+            <b>Text to Scene</b>
+            <small>ტექსტიდან სცენა</small>
+        </button>
+
+        <button class="module" onclick="showPage('characters')">
+            <span>♟</span>
+            <b>Characters</b>
+            <small>პერსონაჟები</small>
+        </button>
+
+        <button class="module" onclick="showPage('effects')">
+            <span>✧</span>
+            <b>Effects Studio</b>
+            <small>ვიზუალური ეფექტები</small>
+        </button>
+
+        <button class="module" onclick="showPage('library')">
+            <span>▣</span>
+            <b>My Projects</b>
+            <small>ჩემი პროექტები</small>
+        </button>
+
+        <button class="module" onclick="showPage('video')">
+            <span>▶</span>
+            <b>Video Lab</b>
+            <small>ვიდეოების ნახვა</small>
+        </button>
+
+        <button class="module" onclick="showPage('settings')">
+            <span>⚙</span>
+            <b>Settings</b>
+            <small>პარამეტრები</small>
+        </button>
+
+    </div>
+
+    <div class="section-heading">
+        <h3>RECENT PROJECTS</h3>
+    </div>
+
+    <div id="recentProjects" class="project-list">
+        <div class="empty">ჯერ პროექტები არ გაქვს.</div>
+    </div>
+
+</section>
+
+<section id="createPage" class="page">
+    <button class="back" onclick="showPage('home')">← მთავარი</button>
+    <div class="section-heading"><h3>TEXT TO SCENE</h3></div>
+
+    <label>პროექტის სახელი</label>
+    <input id="projectName" placeholder="მაგ: Fantasy World">
+
+    <label>აღწერე შენი სცენა</label>
+    <textarea id="prompt" rows="5"
+    placeholder="მაგ: გიგანტური არსება თოვლიან ქალაქში..."></textarea>
+
+    <label>ვიზუალური სტილი</label>
+    <select id="style">
+        <option>Realistic Cinematic</option>
+        <option>Fantasy</option>
+        <option>Science Fiction</option>
+        <option>Horror</option>
+        <option>3D Animation</option>
+        <option>Documentary</option>
+    </select>
+
+    <label>ვიდეოს ფორმატი</label>
+    <select id="format">
+        <option value="9:16">Vertical 9:16</option>
+        <option value="16:9">Widescreen 16:9</option>
+        <option value="1:1">Square 1:1</option>
+    </select>
+
+    <label>კამერის მოძრაობა</label>
+    <select id="camera">
+        <option>Slow cinematic movement</option>
+        <option>Zoom in</option>
+        <option>Zoom out</option>
+        <option>Drone movement</option>
+        <option>Static camera</option>
+        <option>Tracking shot</option>
+    </select>
+
+    <button class="primary full" onclick="createProject()">
+        CREATE PROJECT
+    </button>
+
+    <div id="generatedPrompt" class="result"></div>
+</section>
+
+<section id="charactersPage" class="page">
+    <button class="back" onclick="showPage('home')">← მთავარი</button>
+    <h3>CHARACTER STUDIO</h3>
+
+    <label>პერსონაჟის სახელი</label>
+    <input id="characterName" placeholder="Character name">
+
+    <label>პერსონაჟის ტიპი</label>
+    <select id="characterType">
+        <option>Human</option>
+        <option>Monster</option>
+        <option>Giant Creature</option>
+        <option>Fantasy Being</option>
+        <option>Robot</option>
+    </select>
+
+    <label>აღწერა</label>
+    <textarea id="characterDescription"
+    placeholder="Describe your character"></textarea>
+
+    <button class="primary full" onclick="createCharacter()">
+        CREATE CHARACTER
+    </button>
+
+    <div id="characterResult" class="result"></div>
+</section>
+
+<section id="effectsPage" class="page">
+    <button class="back" onclick="showPage('home')">← მთავარი</button>
+    <h3>EFFECTS STUDIO</h3>
+
+    <div class="effect-grid">
+        <button onclick="selectEffect('Snow')">❄ Snow</button>
+        <button onclick="selectEffect('Rain')">☂ Rain</button>
+        <button onclick="selectEffect('Fire')">🔥 Fire</button>
+        <button onclick="selectEffect('Smoke')">☁ Smoke</button>
+        <button onclick="selectEffect('Lightning')">⚡ Lightning</button>
+        <button onclick="selectEffect('Fog')">🌫 Fog</button>
+        <button onclick="selectEffect('Particles')">✧ Particles</button>
+        <button onclick="selectEffect('Wind')">〰 Wind</button>
+    </div>
+
+    <div id="effectResult" class="result">
+        აირჩიე ეფექტი.
+    </div>
+</section>
+
+<section id="libraryPage" class="page">
+    <button class="back" onclick="showPage('home')">← მთავარი</button>
+    <h3>MY PROJECTS</h3>
+    <div id="allProjects" class="project-list"></div>
+</section>
+
+<section id="videoPage" class="page">
+    <button class="back" onclick="showPage('home')">← მთავარი</button>
+    <h3>VIDEO LAB</h3>
+
+    <label>აირჩიე ვიდეო ტელეფონიდან</label>
+    <input type="file" id="videoFile" accept="video/*">
+
+    <video id="videoPreview" controls playsinline></video>
+
+    <div id="videoInfo" class="result">
+        ვიდეო ჯერ არ არის არჩეული.
+    </div>
+</section>
+
+<section id="settingsPage" class="page">
+    <button class="back" onclick="showPage('home')">← მთავარი</button>
+    <h3>SETTINGS</h3>
+    <div class="result">
+        <b>AI VIDEO STUDIO</b><br>
+        Version 1.0<br>
+        Platform: PWA<br>
+        Engine: Own Engine<br>
+        External AI API: Disabled
+    </div>
+    <button class="secondary full" onclick="exportProjects()">
+        EXPORT PROJECT DATA
+    </button>
+</section>
+
+</main>
+
+<nav class="bottom-nav">
+    <button onclick="showPage('home')">⌂<small>Home</small></button>
+    <button onclick="showPage('create')">✦<small>Create</small></button>
+    <button onclick="showPage('effects')">✧<small>Effects</small></button>
+    <button onclick="showPage('library')">▣<small>Projects</small></button>
+</nav>
+
+<script src="app.js"></script>
+</body>
+</html>
