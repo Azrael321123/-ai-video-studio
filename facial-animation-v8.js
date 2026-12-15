@@ -368,15 +368,34 @@ if (georgianVoice) {
       lid.position.y = 0.13-blinkAmount*0.1;
     });
 
-    if(speaking) {
-      speechTimer += dt;
-      mouthOpening.scale.y =
-        0.035 + Math.abs(Math.sin(speechTimer*15))*0.11;
-    }
+    
+let audioLevel = 0;
 
-    if(!speaking && emotion === "neutral") {
-      mouthOpening.scale.y = 0.015;
-    }
+if (audioAnalyser && audioPlayer && !audioPlayer.paused) {
+  audioAnalyser.getByteFrequencyData(audioData);
+
+  let total = 0;
+  for (let i = 0; i < audioData.length; i++) {
+    total += audioData[i];
+  }
+
+  audioLevel = total / audioData.length / 255;
+}
+
+if (speaking) {
+  speechTimer += dt;
+}
+
+if (speaking || audioLevel > 0.015) {
+  const movement = speaking
+    ? Math.abs(Math.sin(speechTimer * 15)) * 0.08
+    : audioLevel * 0.65;
+
+  mouthOpening.scale.y = 0.025 + movement;
+} else if (emotion === "neutral") {
+  mouthOpening.scale.y = 0.015;
+}
+
 
     head.rotation.y = Math.sin(t*0.5)*0.08;
     head.rotation.z = Math.sin(t*0.7)*0.025;
