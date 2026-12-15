@@ -1,28 +1,36 @@
 
 /* =========================================
-   AI VIDEO STUDIO
-   Complete app.js - Version 1.0
-   ========================================= */
+   AI VIDEO STUDIO - PROCEDURAL VIDEO ENGINE
+   Version 2.0
+========================================= */
 
-let projects = JSON.parse(
-    localStorage.getItem("aivs_projects") || "[]"
-);
+let projects = [];
 
-let deferredInstall = null;
+try {
+    projects = JSON.parse(localStorage.getItem("aivs_projects") || "[]");
+    if (!Array.isArray(projects)) projects = [];
+} catch {
+    projects = [];
+}
 
-let sceneCanvas = null;
-let sceneCtx = null;
-let sceneAnimation = null;
 let currentScenePrompt = "";
-let currentSceneType = "fantasy";
+let animationFrame = null;
+let recording = false;
+let mediaRecorder = null;
+let recordedChunks = [];
+let sceneTime = 0;
 
-/* =========================================
-   PAGE NAVIGATION
-   ========================================= */
+// ---------- STORAGE ----------
+
+function saveProjects() {
+    localStorage.setItem("aivs_projects", JSON.stringify(projects));
+}
+
+// ---------- PAGE NAVIGATION ----------
 
 function showPage(name) {
-    document.querySelectorAll(".page").forEach(p => {
-        p.classList.remove("active");
+    document.querySelectorAll(".page").forEach(page => {
+        page.classList.remove("active");
     });
 
     const page = document.getElementById(name + "Page");
@@ -32,48 +40,29 @@ function showPage(name) {
     if (name === "library") renderProjects();
     if (name === "home") renderRecent();
 
-    if (name === "text" || name === "textToScene") {
-        setTimeout(initTextToVideoModule, 100);
+    if (name === "create") {
+        initializeVideoStudio();
     }
 }
 
-/* =========================================
-   PROJECT MANAGEMENT
-   ========================================= */
-
-function saveProjects() {
-    localStorage.setItem(
-        "aivs_projects",
-        JSON.stringify(projects)
-    );
-}
+// ---------- PROJECT CREATION ----------
 
 function createProject() {
-    const nameInput = document.getElementById("projectName");
-    const promptInput = document.getElementById("prompt");
-
-    const name = nameInput?.value.trim() || "New Project";
-    const prompt = promptInput?.value.trim() || "";
+    const name = document.getElementById("projectName").value.trim();
+    const prompt = document.getElementById("prompt").value.trim();
+    const style = document.getElementById("style").value;
+    const format = document.getElementById("format").value;
+    const camera = document.getElementById("camera").value;
 
     if (!prompt) {
-        alert("ჯერ აღწერე შენი სცენა.");
+        alert("გთხოვ, აღწერე შენი სცენა.");
         return;
     }
 
-    const style = document.getElementById("style")?.value || "Cinematic";
-    const format = document.getElementById("format")?.value || "16:9";
-    const camera = document.getElementById("camera")?.value || "Static";
-
-    const finalPrompt =
-        prompt +
-        "\nVisual style: " + style +
-        "\nAspect ratio: " + format +
-        "\nCamera movement: " + camera;
-
     const project = {
         id: Date.now(),
-        name,
-        prompt: finalPrompt,
+        name: name || "Untitled Project",
+        prompt,
         style,
         format,
         camera,
@@ -83,40 +72,41 @@ function createProject() {
     projects.unshift(project);
     saveProjects();
 
-    const output = document.getElementById("generatedPrompt");
+    document.getElementById("generatedPrompt").innerHTML = `
+        <h3>PROJECT CREATED</h3>
+        <p>${escapeHTML(prompt)}</p>
+        <p>Visual style: ${escapeHTML(style)}</p>
+        <p>Aspect ratio: ${escapeHTML(format)}</p>
+        <p>Camera movement: ${escapeHTML(camera)}</p>
+        <p>ახლა დააჭირე GENERATE SCENE ღილაკს.</p>
+    `;
 
-    if (output) {
-        output.innerText =
-            "PROJECT CREATED\n\n" + finalPrompt;
-    }
-
-    renderRecent();
-
-    // Automatically update the video studio prompt
     currentScenePrompt = prompt;
-    currentSceneType = getSceneType(prompt);
-
-    initTextToVideoModule();
+    renderRecent();
 }
+
+// ---------- PROJECT LIST ----------
 
 function renderProjects() {
     const container = document.getElementById("allProjects");
-
     if (!container) return;
 
     if (!projects.length) {
-        container.innerHTML =
-            '<div class="empty">პროექტები ჯერ არ არის.</div>';
+        container.innerHTML = '<div class="empty">პროექტები ჯერ არ არის.</div>';
         return;
     }
 
-    container.innerHTML = projects.map(p => `
-        <div class="project-card">
-            <b>${escapeHTML(p.name)}</b>
-            <p>${escapeHTML(p.style)}</p>
-            <small>${escapeHTML(p.date)}</small>
+    container.innerHTML = projects.map(project => `
+        <div class="result project-card">
+            <h3>${escapeHTML(project.name)}</h3>
+            <p>${escapeHTML(project.prompt)}</p>
+            <small>${escapeHTML(project.date || "")}</small>
             <button class="secondary full"
-                onclick="deleteProject(${p.id})">
+                onclick="loadProject(${project.id})">
+                OPEN PROJECT
+            </button>
+            <button class="secondary full"
+                onclick="deleteProject(${project.id})">
                 DELETE
             </button>
         </div>
@@ -125,114 +115,564 @@ function renderProjects() {
 
 function renderRecent() {
     const container = document.getElementById("recentProjects");
-
     if (!container) return;
 
     if (!projects.length) {
-        container.innerHTML =
-            '<div class="empty">ჯერ პროექტები არ გაქვს.</div>';
+        container.innerHTML = '<div class="empty">ჯერ პროექტები არ გაქვს.</div>';
         return;
     }
 
-    container.innerHTML = projects.slice(0, 3).map(p => `
-        <div class="project-card">
-            <b>${escapeHTML(p.name)}</b>
-            <small>${escapeHTML(p.date)}</small>
+    container.innerHTML = projects.slice(0, 3).map(project => `
+        <div class="result">
+            <b>${escapeHTML(project.name)}</b>
+            <p>${escapeHTML(project.prompt)}</p>
         </div>
     `).join("");
 }
 
+function loadProject(id) {
+    const project = projects.find(item => item.id === id);
+    if (!project) return;
+
+    document.getElementById("projectName").value = project.name;
+    document.getElementById("prompt").value = project.prompt;
+    document.getElementById("style").value = project.style;
+    document.getElementById("format").value = project.format;
+    document.getElementById("camera").value = project.camera;
+
+    currentScenePrompt = project.prompt;
+    showPage("create");
+}
+
 function deleteProject(id) {
-    projects = projects.filter(p => p.id !== id);
+    if (!confirm("წავშალოთ ეს პროექტი?")) return;
+
+    projects = projects.filter(item => item.id !== id);
     saveProjects();
     renderProjects();
     renderRecent();
 }
 
-/* =========================================
-   CHARACTERS
-   ========================================= */
+// ---------- CHARACTER STUDIO ----------
 
 function createCharacter() {
-    const name = document.getElementById("characterName")?.value || "";
-    const type = document.getElementById("characterType")?.value || "";
-    const description =
-        document.getElementById("characterDescription")?.value || "";
+    const name = document.getElementById("characterName").value.trim();
+    const type = document.getElementById("characterType").value;
+    const description = document.getElementById("characterDescription").value.trim();
 
-    const result = document.getElementById("characterResult");
-
-    if (result) {
-        result.innerText =
-            "CHARACTER CONCEPT\n\n" +
-            "Name: " + name +
-            "\nType: " + type +
-            "\nDescription: " + description +
-            "\n\nConcept created.";
+    if (!description) {
+        alert("აღწერე პერსონაჟი.");
+        return;
     }
+
+    document.getElementById("characterResult").innerHTML = `
+        <h3>CHARACTER CREATED</h3>
+        <p>Name: ${escapeHTML(name || "Unnamed")}</p>
+        <p>Type: ${escapeHTML(type)}</p>
+        <p>${escapeHTML(description)}</p>
+    `;
 }
 
-/* =========================================
-   EFFECTS
-   ========================================= */
+// ---------- EFFECTS STUDIO ----------
 
 function selectEffect(effect) {
-    const result = document.getElementById("effectResult");
+    document.getElementById("effectResult").innerHTML = `
+        <h3>${escapeHTML(effect)} EFFECT</h3>
+        <p>არჩეული ეფექტი: ${escapeHTML(effect)}</p>
+        <p>ეფექტის ინტეგრაცია ვიდეოძრავში შემდეგ ეტაპზე დაემატება.</p>
+    `;
+}
+
+// ---------- TEXT TO VIDEO STUDIO ----------
+
+function initializeVideoStudio() {
+    const page = document.getElementById("createPage");
+    if (!page || document.getElementById("videoStudio")) return;
+
+    const studio = document.createElement("div");
+    studio.id = "videoStudio";
+
+    studio.innerHTML = `
+        <div style="
+            margin-top:25px;
+            padding:16px;
+            border:1px solid #38345e;
+            border-radius:18px;
+            background:#111124;
+            color:white;
+        ">
+            <h2 style="margin-top:0;">TEXT TO VIDEO STUDIO</h2>
+
+            <p style="color:#aaa;">
+                შენი სცენის ვიზუალური გენერატორი
+            </p>
+
+            <div style="
+                width:100%;
+                max-width:420px;
+                margin:auto;
+                background:#050509;
+                border-radius:14px;
+                overflow:hidden;
+            ">
+                <canvas id="sceneCanvas"
+                    width="540"
+                    height="960"
+                    style="display:block;width:100%;height:auto;">
+                </canvas>
+            </div>
+
+            <div id="sceneStatus"
+                style="padding:12px;color:#aaa;text-align:center;">
+                სცენა ჯერ არ არის გენერირებული.
+            </div>
+
+            <button id="generateSceneBtn"
+                class="primary full"
+                style="margin-top:10px;">
+                GENERATE SCENE
+            </button>
+
+            <button id="recordSceneBtn"
+                class="secondary full"
+                style="margin-top:10px;">
+                RECORD VIDEO
+            </button>
+
+            <button id="stopRecordBtn"
+                class="secondary full"
+                style="margin-top:10px;"
+                disabled>
+                STOP & SAVE VIDEO
+            </button>
+
+            <p style="font-size:12px;color:#888;">
+                ვიდეოს ჩაწერა დამოკიდებულია ბრაუზერის მხარდაჭერაზე.
+            </p>
+        </div>
+    `;
+
+    const result = document.getElementById("generatedPrompt");
 
     if (result) {
-        result.innerText =
-            "SELECTED EFFECT: " + effect +
-            "\n\nEffect preset selected.";
+        result.insertAdjacentElement("afterend", studio);
+    } else {
+        page.appendChild(studio);
+    }
+
+    document.getElementById("generateSceneBtn")
+        .addEventListener("click", generateScene);
+
+    document.getElementById("recordSceneBtn")
+        .addEventListener("click", recordScene);
+
+    document.getElementById("stopRecordBtn")
+        .addEventListener("click", stopRecording);
+
+    drawScene();
+}
+
+// ---------- SCENE CLASSIFICATION ----------
+
+function getSceneType(prompt) {
+    const p = prompt.toLowerCase();
+
+    if (/forest|wood|tree|ტყე|ხე/.test(p)) return "forest";
+    if (/city|building|ქალაქ|შენობ/.test(p)) return "city";
+    if (/space|planet|galaxy|cosmos|კოსმოს|პლანეტ/.test(p)) return "space";
+    if (/ocean|sea|water|ზღვა|ოკეან/.test(p)) return "ocean";
+    if (/mountain|snow|მთა|თოვლ/.test(p)) return "mountain";
+    if (/desert|უდაბნო/.test(p)) return "desert";
+
+    return "fantasy";
+}
+
+// ---------- GENERATE SCENE ----------
+
+function generateScene() {
+    const promptInput = document.getElementById("prompt");
+
+    const prompt = promptInput ? promptInput.value.trim() : "";
+
+    if (!prompt) {
+        alert("ჯერ აღწერე სცენა Text to Scene ველში.");
+        return;
+    }
+
+    currentScenePrompt = prompt;
+    sceneTime = 0;
+
+    const status = document.getElementById("sceneStatus");
+    if (status) {
+        status.textContent = "სცენა გენერირდება...";
+    }
+
+    drawScene();
+
+    if (status) {
+        status.textContent =
+            "SCENE GENERATED — " + getSceneType(prompt).toUpperCase();
     }
 }
 
-/* =========================================
-   SECURITY
-   ========================================= */
+// ---------- PROCEDURAL GRAPHICS ENGINE ----------
 
-function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, c => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    }[c]));
+function drawScene() {
+    const canvas = document.getElementById("sceneCanvas");
+    if (!canvas) return;
+
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+
+    const prompt = currentScenePrompt.toLowerCase();
+    const type = getSceneType(prompt);
+
+    sceneTime += 0.015;
+
+    ctx.clearRect(0, 0, w, h);
+
+    // SKY
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#08071c");
+    sky.addColorStop(0.55, "#24204b");
+    sky.addColorStop(1, "#090914");
+
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // STARS
+    for (let i = 0; i < 90; i++) {
+        const x = (i * 137.5) % w;
+        const y = (i * 83.7) % 570;
+        const glow = 0.4 + Math.sin(sceneTime * 2 + i) * 0.4;
+
+        ctx.fillStyle = `rgba(255,255,255,${glow})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    if (type === "forest") drawForest(ctx, w, h);
+    else if (type === "city") drawCity(ctx, w, h);
+    else if (type === "space") drawSpace(ctx, w, h);
+    else if (type === "ocean") drawOcean(ctx, w, h);
+    else if (type === "mountain") drawMountain(ctx, w, h);
+    else if (type === "desert") drawDesert(ctx, w, h);
+    else drawFantasy(ctx, w, h);
+
+    // FLOATING LIGHTS
+    for (let i = 0; i < 32; i++) {
+        const x = (i * 97 + Math.sin(sceneTime + i) * 28 + w) % w;
+        const y = (i * 113 + Math.cos(sceneTime + i) * 35 + h) % h;
+
+        ctx.fillStyle = "rgba(130,230,255,0.65)";
+        ctx.shadowColor = "#70dfff";
+        ctx.shadowBlur = 15;
+
+        ctx.beginPath();
+        ctx.arc(x, y, 2 + Math.sin(sceneTime + i) * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.shadowBlur = 0;
+
+    // CINEMATIC VIGNETTE
+    const vignette = ctx.createRadialGradient(
+        w / 2, h / 2, 150,
+        w / 2, h / 2, 650
+    );
+
+    vignette.addColorStop(0, "rgba(0,0,0,0)");
+    vignette.addColorStop(1, "rgba(0,0,0,0.55)");
+
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, w, h);
+
+    animationFrame = requestAnimationFrame(drawScene);
 }
 
-/* =========================================
-   VIDEO FILE UPLOAD
-   ========================================= */
+// ---------- FOREST ----------
 
-const videoInput = document.getElementById("videoFile");
+function drawForest(ctx, w, h) {
+    ctx.fillStyle = "#101b27";
+    ctx.fillRect(0, 580, w, 380);
 
-if (videoInput) {
-    videoInput.addEventListener("change", function(e) {
-        const file = e.target.files[0];
+    for (let i = 0; i < 11; i++) {
+        const x = i * 65 - 20;
+        const height = 300 + Math.sin(i * 3) * 90;
 
-        if (!file) return;
+        ctx.fillStyle = i % 2 ? "#102d2c" : "#142b38";
 
-        const url = URL.createObjectURL(file);
-        const video = document.getElementById("videoPreview");
+        ctx.beginPath();
+        ctx.moveTo(x, 740);
+        ctx.lineTo(x + 35, 740 - height);
+        ctx.lineTo(x + 80, 740);
+        ctx.closePath();
+        ctx.fill();
 
-        if (video) {
-            video.src = url;
-            video.style.display = "block";
-        }
+        ctx.fillStyle = "#091b20";
+        ctx.fillRect(x + 33, 720, 12, 220);
+    }
 
-        const info = document.getElementById("videoInfo");
+    // GLOWING TREES
+    for (let i = 0; i < 6; i++) {
+        const x = 35 + i * 100;
+        const y = 580 + Math.sin(sceneTime + i) * 8;
 
-        if (info) {
-            info.innerText =
-                "FILE: " + file.name +
-                "\nSIZE: " +
-                (file.size / 1024 / 1024).toFixed(2) + " MB";
-        }
-    });
+        ctx.shadowColor = "#42e6bc";
+        ctx.shadowBlur = 35;
+
+        ctx.fillStyle = "rgba(50,220,170,0.7)";
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+    }
+
+    // FOREST PATH
+    ctx.fillStyle = "#27302f";
+    ctx.beginPath();
+    ctx.moveTo(190, 960);
+    ctx.lineTo(350, 960);
+    ctx.lineTo(290, 660);
+    ctx.lineTo(250, 660);
+    ctx.closePath();
+    ctx.fill();
 }
 
-/* =========================================
-   EXPORT PROJECTS
-   ========================================= */
+// ---------- CITY ----------
+
+function drawCity(ctx, w, h) {
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 590, w, 370);
+
+    for (let i = 0; i < 8; i++) {
+        const x = i * 75;
+        const height = 170 + (i * 57) % 190;
+
+        ctx.fillStyle = "#20243b";
+        ctx.fillRect(x, 780 - height, 65, height + 180);
+
+        for (let j = 0; j < 9; j++) {
+            ctx.fillStyle = j % 2 ? "#f6c96c" : "#6cb8e8";
+            ctx.fillRect(x + 12, 620 - height + j * 25, 8, 12);
+            ctx.fillRect(x + 38, 620 - height + j * 25, 8, 12);
+        }
+    }
+
+    ctx.fillStyle = "#080a12";
+    ctx.fillRect(0, 820, w, 140);
+}
+
+// ---------- SPACE ----------
+
+function drawSpace(ctx, w, h) {
+    ctx.fillStyle = "#16133a";
+    ctx.beginPath();
+    ctx.arc(270, 470, 160, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowColor = "#9e6bff";
+    ctx.shadowBlur = 70;
+
+    ctx.fillStyle = "#7756b8";
+    ctx.beginPath();
+    ctx.arc(270, 470, 130, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    ctx.strokeStyle = "rgba(220,190,255,0.5)";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.ellipse(270, 470, 210, 55, -0.3, 0, Math.PI * 2);
+    ctx.stroke();
+}
+
+// ---------- OCEAN ----------
+
+function drawOcean(ctx, w, h) {
+    const water = ctx.createLinearGradient(0, 570, 0, h);
+    water.addColorStop(0, "#126c8d");
+    water.addColorStop(1, "#03172c");
+
+    ctx.fillStyle = water;
+    ctx.fillRect(0, 570, w, 390);
+
+    for (let i = 0; i < 18; i++) {
+        const y = 600 + i * 20;
+        const shift = Math.sin(sceneTime * 2 + i) * 25;
+
+        ctx.strokeStyle = "rgba(130,220,255,0.35)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(shift, y);
+        ctx.lineTo(w - shift, y + 5);
+        ctx.stroke();
+    }
+}
+
+// ---------- MOUNTAINS ----------
+
+function drawMountain(ctx, w, h) {
+    for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i % 2 ? "#303c57" : "#1c2944";
+
+        ctx.beginPath();
+        ctx.moveTo(i * 140 - 100, 700);
+        ctx.lineTo(i * 140 + 30, 260 + (i % 2) * 90);
+        ctx.lineTo(i * 140 + 180, 700);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    ctx.fillStyle = "#e7efff";
+    ctx.beginPath();
+    ctx.moveTo(150, 470);
+    ctx.lineTo(230, 330);
+    ctx.lineTo(290, 470);
+    ctx.closePath();
+    ctx.fill();
+}
+
+// ---------- DESERT ----------
+
+function drawDesert(ctx, w, h) {
+    ctx.fillStyle = "#9b6848";
+    ctx.fillRect(0, 620, w, 340);
+
+    for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i % 2 ? "#a9784f" : "#c18b5c";
+        ctx.beginPath();
+        ctx.ellipse(i * 170, 760 + i * 35, 240, 100, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+// ---------- FANTASY ----------
+
+function drawFantasy(ctx, w, h) {
+    ctx.fillStyle = "#272044";
+    ctx.beginPath();
+    ctx.arc(270, 420, 145, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowColor = "#ba76ff";
+    ctx.shadowBlur = 60;
+
+    ctx.fillStyle = "#b98aff";
+    ctx.beginPath();
+    ctx.arc(270, 420, 90, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#151329";
+    ctx.beginPath();
+    ctx.moveTo(0, 720);
+    ctx.lineTo(130, 560);
+    ctx.lineTo(270, 740);
+    ctx.lineTo(400, 540);
+    ctx.lineTo(540, 720);
+    ctx.lineTo(540, 960);
+    ctx.lineTo(0, 960);
+    ctx.closePath();
+    ctx.fill();
+}
+
+// ---------- VIDEO RECORDING ----------
+
+function recordScene() {
+    const canvas = document.getElementById("sceneCanvas");
+
+    if (!canvas || !canvas.captureStream || !window.MediaRecorder) {
+        alert("ამ ბრაუზერში ვიდეოს ჩაწერა მხარდაჭერილი არ არის.");
+        return;
+    }
+
+    if (recording) return;
+
+    let stream;
+
+    try {
+        stream = canvas.captureStream(30);
+    } catch (error) {
+        alert("ვიდეოს ჩაწერა ვერ დაიწყო.");
+        return;
+    }
+
+    const types = [
+        "video/mp4",
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm"
+    ];
+
+    const supportedType = types.find(type =>
+        MediaRecorder.isTypeSupported(type)
+    );
+
+    try {
+        mediaRecorder = supportedType
+            ? new MediaRecorder(stream, { mimeType: supportedType })
+            : new MediaRecorder(stream);
+    } catch (error) {
+        alert("ვიდეოს ფორმატი არ არის მხარდაჭერილი.");
+        stream.getTracks().forEach(track => track.stop());
+        return;
+    }
+
+    recordedChunks = [];
+
+    mediaRecorder.ondataavailable = event => {
+        if (event.data && event.data.size > 0) {
+            recordedChunks.push(event.data);
+        }
+    };
+
+    mediaRecorder.onstop = () => {
+        const mime = mediaRecorder.mimeType || "video/webm";
+        const blob = new Blob(recordedChunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+
+        const extension = mime.includes("mp4") ? "mp4" : "webm";
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "ai-video-studio-scene." + extension;
+        link.click();
+
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+        stream.getTracks().forEach(track => track.stop());
+
+        document.getElementById("sceneStatus").textContent =
+            "ვიდეო შენახვისთვის მომზადებულია.";
+    };
+
+    mediaRecorder.start();
+    recording = true;
+
+    document.getElementById("recordSceneBtn").disabled = true;
+    document.getElementById("stopRecordBtn").disabled = false;
+
+    document.getElementById("sceneStatus").textContent =
+        "მიმდინარეობს ვიდეოს ჩაწერა...";
+}
+
+function stopRecording() {
+    if (!mediaRecorder || !recording) return;
+
+    mediaRecorder.stop();
+    recording = false;
+
+    document.getElementById("recordSceneBtn").disabled = false;
+    document.getElementById("stopRecordBtn").disabled = true;
+}
+
+// ---------- EXPORT ----------
 
 function exportProjects() {
     const blob = new Blob(
@@ -241,547 +681,85 @@ function exportProjects() {
     );
 
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
+    const link = document.createElement("a");
 
-    a.href = url;
-    a.download = "AI_Video_Studio_Projects.json";
-    a.click();
+    link.href = url;
+    link.download = "ai-video-studio-projects.json";
+    link.click();
 
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    URL.revokeObjectURL(url);
 }
 
-/* =========================================
-   INSTALL APP
-   ========================================= */
+// ---------- VIDEO LAB ----------
 
-window.addEventListener("beforeinstallprompt", e => {
-    e.preventDefault();
-    deferredInstall = e;
-});
+function initializeVideoLab() {
+    const input = document.getElementById("videoFile");
+    const preview = document.getElementById("videoPreview");
+    const info = document.getElementById("videoInfo");
 
-const installBtn = document.getElementById("installBtn");
+    if (!input || input.dataset.ready) return;
+    input.dataset.ready = "true";
 
-if (installBtn) {
-    installBtn.addEventListener("click", async () => {
-        if (deferredInstall) {
-            deferredInstall.prompt();
-            await deferredInstall.userChoice;
-            deferredInstall = null;
-        } else {
-            alert(
-                "iPhone-ზე Safari-ში გახსენი Share → Add to Home Screen."
-            );
-        }
+    input.addEventListener("change", () => {
+        const file = input.files[0];
+        if (!file) return;
+
+        preview.src = URL.createObjectURL(file);
+
+        info.textContent =
+            file.name + " — " +
+            (file.size / 1024 / 1024).toFixed(2) + " MB";
     });
 }
 
-/* =========================================
-   SERVICE WORKER
-   ========================================= */
+// ---------- INSTALL PWA ----------
 
-if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
+let installPrompt = null;
+
+window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    installPrompt = event;
+});
+
+document.addEventListener("click", async event => {
+    if (event.target.id !== "installBtn") return;
+
+    if (!installPrompt) {
+        alert("iPhone-ზე Safari-ის Share მენიუდან აირჩიე Add to Home Screen.");
+        return;
+    }
+
+    installPrompt.prompt();
+    installPrompt = null;
+});
+
+// ---------- HELPERS ----------
+
+function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
+}
+
+// ---------- STARTUP ----------
+
+function initializeApp() {
+    renderRecent();
+    initializeVideoStudio();
+    initializeVideoLab();
+
+    if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("./sw.js")
-            .catch(err => console.log("SW error:", err));
-    });
-}
-
-/* =========================================
-   TEXT TO VIDEO STUDIO
-   ========================================= */
-
-function initTextToVideoModule() {
-
-    if (document.getElementById("textVideoStudio")) return;
-
-    const promptInput = document.getElementById("prompt");
-
-    if (!promptInput) {
-        console.warn("Text prompt field not found.");
-        return;
-    }
-
-    // Find the correct page
-    const page = promptInput.closest(".page");
-
-    if (!page) {
-        console.warn("Text-to-Scene page not found.");
-        return;
-    }
-
-    const studio = document.createElement("section");
-
-    studio.id = "textVideoStudio";
-
-    studio.style.cssText = `
-        margin:20px 0;
-        padding:16px;
-        border-radius:18px;
-        background:#171b2b;
-        color:white;
-        width:100%;
-        box-sizing:border-box;
-    `;
-
-    studio.innerHTML = `
-        <h2>🎬 Text to Video Studio</h2>
-
-        <p>
-            ტექსტიდან მოძრავი სცენის შექმნა.
-        </p>
-
-        <canvas
-            id="sceneCanvas"
-            width="540"
-            height="960"
-            style="
-                display:block;
-                width:100%;
-                max-height:650px;
-                object-fit:contain;
-                border-radius:12px;
-                background:#080d1c;
-            ">
-        </canvas>
-
-        <div style="
-            display:grid;
-            gap:12px;
-            margin-top:15px;
-        ">
-
-            <button id="generateSceneBtn"
-                class="secondary full">
-                🎥 GENERATE SCENE
-            </button>
-
-            <button id="recordSceneBtn"
-                class="secondary full">
-                ⏺ RECORD 6 SECOND VIDEO
-            </button>
-
-            <p id="sceneStatus">
-                მზად არის გენერაციისთვის.
-            </p>
-
-        </div>
-    `;
-
-    const output = document.getElementById("generatedPrompt");
-
-    if (output && page.contains(output)) {
-        output.insertAdjacentElement("afterend", studio);
-    } else {
-        page.appendChild(studio);
-    }
-
-    sceneCanvas = document.getElementById("sceneCanvas");
-    sceneCtx = sceneCanvas.getContext("2d");
-
-    document.getElementById("generateSceneBtn")
-        .addEventListener("click", generateScene);
-
-    document.getElementById("recordSceneBtn")
-        .addEventListener("click", recordScene);
-
-    drawScene(0);
-}
-
-/* =========================================
-   SCENE DETECTION
-   ========================================= */
-
-function getSceneType(prompt) {
-
-    const p = String(prompt).toLowerCase();
-
-    if (/space|planet|galaxy|სივრცე|კოსმოსი|პლანეტა/.test(p))
-        return "space";
-
-    if (/ocean|sea|წყალი|ზღვა|ოკეანე/.test(p))
-        return "ocean";
-
-    if (/forest|tree|ტყე|ხე/.test(p))
-        return "forest";
-
-    if (/city|building|ქალაქი|შენობა/.test(p))
-        return "city";
-
-    if (/mountain|მთა|მთები/.test(p))
-        return "mountain";
-
-    return "fantasy";
-}
-
-/* =========================================
-   GENERATE SCENE
-   ========================================= */
-
-function generateScene() {
-
-    const promptInput = document.getElementById("prompt");
-
-    currentScenePrompt = promptInput?.value.trim() || "";
-
-    if (!currentScenePrompt) {
-        alert("ჯერ ჩაწერე სცენის აღწერა.");
-        return;
-    }
-
-    currentSceneType = getSceneType(currentScenePrompt);
-
-    if (sceneAnimation) {
-        cancelAnimationFrame(sceneAnimation);
-    }
-
-    const status = document.getElementById("sceneStatus");
-
-    if (status) {
-        status.innerText = "სცენა გენერირდება...";
-    }
-
-    const start = performance.now();
-
-    function animate(now) {
-        const elapsed = (now - start) / 1000;
-
-        drawScene(elapsed);
-
-        sceneAnimation = requestAnimationFrame(animate);
-    }
-
-    sceneAnimation = requestAnimationFrame(animate);
-
-    if (status) {
-        status.innerText =
-            "სცენა შექმნილია: " + currentSceneType;
+            .catch(error => console.log("Service Worker:", error));
     }
 }
 
-/* =========================================
-   DRAW SCENE
-   ========================================= */
-
-function drawScene(time) {
-
-    if (!sceneCtx || !sceneCanvas) return;
-
-    const ctx = sceneCtx;
-    const w = sceneCanvas.width;
-    const h = sceneCanvas.height;
-
-    const type = currentSceneType;
-
-    const backgrounds = {
-        space: ["#05051d", "#26134a"],
-        ocean: ["#061b3a", "#1684a5"],
-        forest: ["#071c19", "#286044"],
-        city: ["#11152d", "#67456f"],
-        mountain: ["#17284d", "#d18b76"],
-        fantasy: ["#10152f", "#713d82"]
-    };
-
-    const colors = backgrounds[type] || backgrounds.fantasy;
-
-    const gradient = ctx.createLinearGradient(0, 0, 0, h);
-
-    gradient.addColorStop(0, colors[0]);
-    gradient.addColorStop(1, colors[1]);
-
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, w, h);
-
-    // Camera movement
-    ctx.save();
-
-    const cameraX = Math.sin(time * 0.25) * 10;
-    const cameraY = Math.cos(time * 0.2) * 8;
-
-    ctx.translate(cameraX, cameraY);
-
-    // Sun or glowing planet
-    const sunX = w * 0.72;
-    const sunY = h * 0.22 + Math.sin(time) * 8;
-
-    const sunGlow = ctx.createRadialGradient(
-        sunX, sunY, 10,
-        sunX, sunY, 120
-    );
-
-    sunGlow.addColorStop(0, "#fff3c0");
-    sunGlow.addColorStop(0.3, "#e6a9ff");
-    sunGlow.addColorStop(1, "transparent");
-
-    ctx.fillStyle = sunGlow;
-    ctx.fillRect(sunX - 120, sunY - 120, 240, 240);
-
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, 38, 0, Math.PI * 2);
-    ctx.fillStyle = type === "space" ? "#a88cff" : "#ffd18a";
-    ctx.fill();
-
-    // Mountains
-    if (type === "mountain" || type === "fantasy") {
-
-        ctx.fillStyle = "#263657";
-
-        ctx.beginPath();
-        ctx.moveTo(0, h * 0.65);
-        ctx.lineTo(w * 0.25, h * 0.35);
-        ctx.lineTo(w * 0.48, h * 0.65);
-        ctx.lineTo(w * 0.7, h * 0.4);
-        ctx.lineTo(w, h * 0.68);
-        ctx.lineTo(w, h);
-        ctx.lineTo(0, h);
-        ctx.fill();
-    }
-
-    // Forest
-    if (type === "forest" || type === "fantasy") {
-
-        for (let i = 0; i < 12; i++) {
-
-            const x = i * 55 - 15;
-            const sway = Math.sin(time + i) * 5;
-            const base = h * 0.8;
-
-            ctx.fillStyle = "#153e35";
-            ctx.fillRect(x + 22, base - 110, 12, 150);
-
-            ctx.beginPath();
-            ctx.moveTo(x + sway, base - 75);
-            ctx.lineTo(x + 28, base - 240);
-            ctx.lineTo(x + 65 + sway, base - 75);
-            ctx.fillStyle = i % 2 ? "#164b39" : "#226448";
-            ctx.fill();
-
-            // Glowing tree lights
-            ctx.beginPath();
-            ctx.arc(
-                x + 28 + sway,
-                base - 180,
-                7 + Math.sin(time * 2 + i) * 2,
-                0,
-                Math.PI * 2
-            );
-
-            ctx.fillStyle = "#a8ffd8";
-            ctx.shadowColor = "#55ffbb";
-            ctx.shadowBlur = 20;
-            ctx.fill();
-            ctx.shadowBlur = 0;
-        }
-    }
-
-    // City
-    if (type === "city") {
-
-        for (let i = 0; i < 9; i++) {
-
-            const x = i * 65;
-            const height = 180 + (i % 4) * 65;
-
-            ctx.fillStyle = "#222943";
-            ctx.fillRect(x, h * 0.78 - height, 52, height);
-
-            ctx.fillStyle = "#ffe6a1";
-
-            for (let y = 0; y < height - 20; y += 30) {
-                ctx.fillRect(x + 10, h * 0.78 - height + y, 8, 12);
-                ctx.fillRect(x + 30, h * 0.78 - height + y, 8, 12);
-            }
-        }
-    }
-
-    // Ocean
-    if (type === "ocean") {
-
-        for (let i = 0; i < 10; i++) {
-
-            ctx.beginPath();
-
-            for (let x = 0; x <= w; x += 8) {
-
-                const y = h * 0.58 + i * 28 +
-                    Math.sin(x * 0.025 + time * 2 + i) * 12;
-
-                if (x === 0) ctx.moveTo(x, y);
-                else ctx.lineTo(x, y);
-            }
-
-            ctx.strokeStyle = "rgba(150,220,255,0.4)";
-            ctx.lineWidth = 4;
-            ctx.stroke();
-        }
-    }
-
-    // Space stars
-    if (type === "space") {
-
-        for (let i = 0; i < 120; i++) {
-
-            const x = (i * 137) % w;
-            const y = (i * 71) % h;
-            const glow = 0.4 + Math.sin(time * 2 + i) * 0.3;
-
-            ctx.globalAlpha = glow;
-            ctx.fillStyle = "white";
-            ctx.fillRect(x, y, 2, 2);
-        }
-
-        ctx.globalAlpha = 1;
-    }
-
-    // Floating particles
-    for (let i = 0; i < 45; i++) {
-
-        const x = (i * 97 + time * (15 + i % 10)) % w;
-        const y = (i * 53 + Math.sin(time + i) * 20) % h;
-
-        ctx.beginPath();
-        ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
-
-        ctx.fillStyle = "rgba(255,255,255,0.7)";
-        ctx.shadowColor = "#aaffee";
-        ctx.shadowBlur = 10;
-        ctx.fill();
-        ctx.shadowBlur = 0;
-    }
-
-    ctx.restore();
-
-    // Text overlay
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(15, h - 100, w - 30, 85);
-
-    ctx.fillStyle = "white";
-    ctx.font = "bold 22px Arial";
-    ctx.fillText("AI VIDEO STUDIO", 30, h - 65);
-
-    ctx.font = "14px Arial";
-
-    const title = currentScenePrompt.slice(0, 48);
-
-    ctx.fillText(title, 30, h - 38);
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initializeApp);
+} else {
+    initializeApp();
 }
-
-/* =========================================
-   RECORD VIDEO
-   ========================================= */
-
-function recordScene() {
-
-    if (!sceneCanvas) return;
-
-    if (!window.MediaRecorder ||
-        !sceneCanvas.captureStream) {
-
-        alert("ამ ბრაუზერში ვიდეოჩაწერა მხარდაჭერილი არ არის.");
-        return;
-    }
-
-    const stream = sceneCanvas.captureStream(30);
-
-    const formats = [
-        "video/mp4",
-        "video/webm;codecs=vp9",
-        "video/webm"
-    ];
-
-    const mimeType = formats.find(type =>
-        MediaRecorder.isTypeSupported(type)
-    );
-
-    if (!mimeType) {
-        alert("ვიდეოს ფორმატი ამ მოწყობილობაზე მხარდაჭერილი არ არის.");
-        stream.getTracks().forEach(track => track.stop());
-        return;
-    }
-
-    const chunks = [];
-
-    let recorder;
-
-    try {
-        recorder = new MediaRecorder(stream, {
-            mimeType: mimeType
-        });
-    } catch (error) {
-        alert("ჩაწერის დაწყება ვერ მოხერხდა.");
-        stream.getTracks().forEach(track => track.stop());
-        return;
-    }
-
-    recorder.ondataavailable = e => {
-        if (e.data && e.data.size > 0) {
-            chunks.push(e.data);
-        }
-    };
-
-    recorder.onstop = () => {
-
-        const blob = new Blob(chunks, {
-            type: mimeType
-        });
-
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-
-        link.href = url;
-
-        const extension = mimeType.includes("mp4")
-            ? "mp4"
-            : "webm";
-
-        link.download = "AI_Video_Studio_Scene." + extension;
-
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-
-        stream.getTracks().forEach(track => track.stop());
-
-        const status = document.getElementById("sceneStatus");
-
-        if (status) {
-            status.innerText =
-                "ვიდეო ჩაწერილია: " + extension.toUpperCase();
-        }
-    };
-
-    recorder.start();
-
-    const status = document.getElementById("sceneStatus");
-
-    if (status) {
-        status.innerText = "ვიდეო იწერება...";
-    }
-
-    setTimeout(() => {
-
-        if (recorder.state === "recording") {
-            recorder.stop();
-        }
-
-    }, 6000);
-}
-
-/* =========================================
-   START APPLICATION
-   ========================================= */
-
-renderRecent();
-
-// Wait until the page is ready
-window.addEventListener("load", () => {
-    initTextToVideoModule();
-});
-
-// Also initialize if the prompt is already available
-if (document.readyState !== "loading") {
-    initTextToVideoModule();
-}
-
-
