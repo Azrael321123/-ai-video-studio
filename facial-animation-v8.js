@@ -143,6 +143,71 @@ import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
     mouth,white,0,0.01,0.025,0.13,0.008,0.012
   );
 
+// V8 Audio Reactive Lip Sync
+let audioContext = null;
+let audioAnalyser = null;
+let audioSource = null;
+let audioData = null;
+
+const audioFile = panel.querySelector("#v8AudioFile");
+const audioPlayer = panel.querySelector("#v8AudioPlayer");
+const audioPlay = panel.querySelector("#v8AudioPlay");
+
+audioFile.addEventListener("change", () => {
+  const file = audioFile.files[0];
+  if (!file) return;
+
+  audioPlayer.src = URL.createObjectURL(file);
+
+  panel.querySelector("#v8Status").textContent =
+    "ქართული აუდიო მზადაა";
+});
+
+audioPlay.addEventListener("click", async () => {
+  if (!audioPlayer.src) {
+    panel.querySelector("#v8Status").textContent =
+      "ჯერ ატვირთე აუდიო";
+    return;
+  }
+
+  const AudioContextClass =
+    window.AudioContext || window.webkitAudioContext;
+
+  if (!AudioContextClass) {
+    panel.querySelector("#v8Status").textContent =
+      "AudioContext მიუწვდომელია";
+    return;
+  }
+
+  if (!audioContext) {
+    audioContext = new AudioContextClass();
+
+    audioAnalyser = audioContext.createAnalyser();
+    audioAnalyser.fftSize = 256;
+
+    audioSource =
+      audioContext.createMediaElementSource(audioPlayer);
+
+    audioSource.connect(audioAnalyser);
+    audioAnalyser.connect(audioContext.destination);
+
+    audioData = new Uint8Array(
+      audioAnalyser.frequencyBinCount
+    );
+  }
+
+  await audioContext.resume();
+
+  try {
+    await audioPlayer.play();
+    panel.querySelector("#v8Status").textContent =
+      "ქართული აუდიო უკრავს";
+  } catch (error) {
+    panel.querySelector("#v8Status").textContent =
+      "აუდიოს გაშვება ვერ მოხერხდა";
+  }
+});
+
   const brows = [];
 
   [-0.3,0.3].forEach(x => {
