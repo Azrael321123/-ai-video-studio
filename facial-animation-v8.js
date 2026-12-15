@@ -4,7 +4,8 @@
   window.v8Started = true;
 
   function startV8() {
-    const THREE = window.THREE;
+    import * as THREE from
+"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js";
 
     const panel = document.createElement("section");
     panel.id = "facialAnimationV8";
