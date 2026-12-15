@@ -203,6 +203,138 @@ function createSkeletonCharacter() {
 
   const root = new THREE.Group();
 
+  function bone(name, x, y, z) {
+    const b = new THREE.Bone();
+    b.name = name;
+    b.position.set(x, y, z);
+    return b;
+  }
+
+  function part(parent, geometry, color, position) {
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.65
+      })
+    );
+
+    mesh.position.set(...position);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // Skeleton hierarchy
+  const hips = bone("hips", 0, 1, 0);
+  const spine = bone("spine", 0, 0.55, 0);
+  const chest = bone("chest", 0, 0.45, 0);
+  const neck = bone("neck", 0, 0.35, 0);
+  const head = bone("head", 0, 0.3, 0);
+
+  const leftArm = bone("leftArm", -0.5, 0.25, 0);
+  const rightArm = bone("rightArm", 0.5, 0.25, 0);
+
+  const leftForearm = bone("leftForearm", 0, -0.65, 0);
+  const rightForearm = bone("rightForearm", 0, -0.65, 0);
+
+  const leftLeg = bone("leftLeg", -0.23, -0.2, 0);
+  const rightLeg = bone("rightLeg", 0.23, -0.2, 0);
+
+  const leftFoot = bone("leftFoot", 0, -0.8, 0);
+  const rightFoot = bone("rightFoot", 0, -0.8, 0);
+
+  hips.add(spine);
+  spine.add(chest);
+  chest.add(neck);
+  neck.add(head);
+
+  chest.add(leftArm);
+  chest.add(rightArm);
+
+  leftArm.add(leftForearm);
+  rightArm.add(rightForearm);
+
+  hips.add(leftLeg);
+  hips.add(rightLeg);
+
+  leftLeg.add(leftFoot);
+  rightLeg.add(rightFoot);
+
+  root.add(hips);
+
+  // Visible body parts attached to bones
+  part(chest, new THREE.CapsuleGeometry(0.38, 0.8, 6, 12),
+    0x638cff, [0, -0.35, 0]);
+
+  part(head, new THREE.SphereGeometry(0.42, 24, 20),
+    0xffc69c, [0, 0, 0]);
+
+  part(neck, new THREE.CylinderGeometry(0.13, 0.15, 0.35, 12),
+    0xffc69c, [0, 0.12, 0]);
+
+  part(leftArm, new THREE.CapsuleGeometry(0.13, 0.55, 4, 10),
+    0x638cff, [0, -0.32, 0]);
+
+  part(rightArm, new THREE.CapsuleGeometry(0.13, 0.55, 4, 10),
+    0x638cff, [0, -0.32, 0]);
+
+  part(leftForearm, new THREE.CapsuleGeometry(0.11, 0.5, 4, 10),
+    0xffc69c, [0, -0.3, 0]);
+
+  part(rightForearm, new THREE.CapsuleGeometry(0.11, 0.5, 4, 10),
+    0xffc69c, [0, -0.3, 0]);
+
+  part(leftLeg, new THREE.CapsuleGeometry(0.16, 0.65, 4, 10),
+    0x344c88, [0, -0.38, 0]);
+
+  part(rightLeg, new THREE.CapsuleGeometry(0.16, 0.65, 4, 10),
+    0x344c88, [0, -0.38, 0]);
+
+  part(leftFoot, new THREE.BoxGeometry(0.25, 0.15, 0.4),
+    0x222222, [0, -0.05, 0.12]);
+
+  part(rightFoot, new THREE.BoxGeometry(0.25, 0.15, 0.4),
+    0x222222, [0, -0.05, 0.12]);
+
+  // Joint markers
+  const bones = [
+    hips, spine, chest, neck, head,
+    leftArm, rightArm,
+    leftForearm, rightForearm,
+    leftLeg, rightLeg, leftFoot, rightFoot
+  ];
+
+  bones.forEach(b => {
+    part(b, new THREE.SphereGeometry(0.055, 10, 10),
+      0xffc857, [0, 0, 0]);
+  });
+
+  // Three.js skeleton object
+  const skeleton = new THREE.Skeleton(bones);
+
+  skeletonModel = {
+    group: root,
+    skeleton,
+    bones: {
+      hips, spine, chest, neck, head,
+      leftArm, rightArm,
+      leftForearm, rightForearm,
+      leftLeg, rightLeg,
+      leftFoot, rightFoot
+    }
+  };
+
+  scene.add(root);
+
+  setStatus("ჩონჩხიანი პერსონაჟი შეიქმნა!");
+}
+
+
+
+  const root = new THREE.Group();
+
   const hips = createBone("hips", 0, 1.0, 0);
   const spine = createBone("spine", 0, 0.55, 0);
   const chest = createBone("chest", 0, 0.45, 0);
